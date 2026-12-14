@@ -16,6 +16,7 @@ $binding_options = @{
         protocol = @{ type = 'str' ; default = 'http' ; choices = @('http', 'https') }
         use_sni = @{ type = 'bool' }
         use_ccs = @{ type = 'bool' }
+        disable_ocsp_stapling = @{ type = 'bool' }
         certificate_hash = @{ type = 'str' }
         certificate_store_name = @{ type = 'str'; default = "my" }
     }
@@ -112,6 +113,13 @@ function Get-SSLFlagFromBinding {
             the certificate is automatically retrieved from the store rather than manually assigned to the binding.")
         }
         $ssl_flags += 2
+    }
+    # Check for disable_ocsp_stapling
+    if ($BindingInfo.disable_ocsp_stapling) {
+        If ($BindingInfo.protocol -ne 'https') {
+            $module.FailJson("disable_ocsp_stapling can only be set for https protocol")
+        }
+        $ssl_flags += 8
     }
     # Validate protocol is https and either use_ccs or certificate_hash is set
     If ($BindingInfo.protocol -eq 'https') {
@@ -242,7 +250,16 @@ Try {
             $toAdd | ForEach-Object {
                 $ssl_flags = Get-SSLFlagFromBinding -BindingInfo $_
                 if (-not $check_mode) {
-                    New-WebBinding -Name $site.Name -IPAddress $_.ip -Port $_.port -HostHeader $_.hostname -Protocol $_.protocol -SslFlags $ssl_flags
+                    # New-WebBinding accepts only SslFlags 0-3, the IIS provider accepts all sslFlags bits
+                    # Same defaults as New-WebBinding when ip or port is not set
+                    $new_ip = if ($_.ip) { $_.ip } else { '*' }
+                    $new_port = if ($_.port) { $_.port } else { 80 }
+                    $new_binding_info = @{
+                        protocol = $_.protocol
+                        bindingInformation = "$($new_ip):$($new_port):$($_.hostname)"
+                        sslFlags = $ssl_flags
+                    }
+                    New-ItemProperty -LiteralPath "IIS:\Sites\$($site.Name)" -Name bindings -Value $new_binding_info
                     If ($_.certificate_hash) {
                         $new_binding = Get-WebBinding -Name $site.Name -IPAddress $_.ip -Port $_.port -HostHeader $_.hostname
                         $new_binding.AddSslCertificate($_.certificate_hash, $_.certificate_store_name)
@@ -256,27 +273,38 @@ Try {
                 $binding_index = $site_bindings.IndexOf($site_edit)
                 # Get existing use_sni value from site if null
                 if ($null -eq $user_edit.use_sni) {
-                    $user_edit.use_sni = $site_edit.sslFlags % 2
+                    $user_edit.use_sni = ($site_edit.sslFlags -band 1) -gt 0
                 }
                 # Get existing use_ccs value from site if null
                 if ($null -eq $user_edit.use_ccs) {
-                    $user_edit.use_ccs = [math]::Floor($site_edit.sslFlags / 2)
+                    $user_edit.use_ccs = ($site_edit.sslFlags -band 2) -gt 0
+                }
+                # Get existing disable_ocsp_stapling value from site if null
+                if ($null -eq $user_edit.disable_ocsp_stapling) {
+                    $user_edit.disable_ocsp_stapling = ($site_edit.sslFlags -band 8) -gt 0
                 }
                 $ssl_flags = Get-SSLFlagFromBinding -BindingInfo $user_edit
+                # Keep sslFlags bits not managed by this module
+                $ssl_flags = $ssl_flags -bor ($site_edit.sslFlags -band -bnot 11)
                 if ($site_edit.protocol -ne $user_edit.protocol) {
                     Set-ItemProperty -LiteralPath "IIS:\Sites\$($site.Name)" -Name "Bindings.Collection[$binding_index].protocol"`
                         -value $user_edit.protocol -WhatIf:$check_mode
                     $module.Result.changed = $true
                 }
-                if ($site_edit.sslFlags -ne $ssl_flags) {
+                $ssl_flags_changed = $site_edit.sslFlags -ne $ssl_flags
+                if ($ssl_flags_changed) {
                     Set-ItemProperty -LiteralPath "IIS:\Sites\$($site.Name)" -Name "Bindings.Collection[$binding_index].sslFlags"`
                         -value $ssl_flags -WhatIf:$check_mode
                     $module.Result.changed = $true
                 }
                 If ($user_edit.certificate_hash) {
-                    if ($site_edit.certificateHash -ne $user_edit.certificate_hash -or $site_edit.CertificateStoreName -ne $user_edit.certificate_store_name) {
-                        $edit_binding = Get-WebBinding -Name $site.Name -IPAddress $user_edit.ip -Port $user_edit.port -HostHeader $user_edit.hostname
-                        $edit_binding.AddSslCertificate($user_edit.certificate_hash, $user_edit.certificate_store_name)
+                    # http.sys gets the sslFlags only when the certificate is bound, so rebind it when sslFlags changed
+                    if ($ssl_flags_changed -or $site_edit.certificateHash -ne $user_edit.certificate_hash -or
+                        $site_edit.CertificateStoreName -ne $user_edit.certificate_store_name) {
+                        if (-not $check_mode) {
+                            $edit_binding = Get-WebBinding -Name $site.Name -IPAddress $user_edit.ip -Port $user_edit.port -HostHeader $user_edit.hostname
+                            $edit_binding.AddSslCertificate($user_edit.certificate_hash, $user_edit.certificate_store_name)
+                        }
                         $module.Result.changed = $true
                     }
                 }

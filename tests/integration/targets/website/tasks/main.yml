@@ -17,6 +17,7 @@
   # Tests
   - include_tasks: tests.yml
   - include_tasks: bindings.yml
+  - include_tasks: ocsp.yml
 
   always:
   # Cleanup

@@ -1,0 +1,15 @@
+minor_changes:
+  - >-
+    website - Add ``disable_ocsp_stapling`` option to ``bindings.add`` and ``bindings.set``
+    to disable OCSP stapling on HTTPS bindings (https://github.com/ansible-collections/microsoft.iis/pull/78).
+  - >-
+    website_info - Return ``disable_ocsp_stapling`` for each binding (https://github.com/ansible-collections/microsoft.iis/pull/78).
+bugfixes:
+  - >-
+    website - Fix reading the current ``use_sni`` and ``use_ccs`` values of an existing binding
+    when ``sslFlags`` contains flags added in IIS 10 version 1809 or newer (https://github.com/ansible-collections/microsoft.iis/pull/78).
+  - >-
+    website - Keep ``sslFlags`` values not managed by the module (for example disabled HTTP/2)
+    when editing an existing binding (https://github.com/ansible-collections/microsoft.iis/pull/78).
+  - >-
+    website - Do not bind the SSL certificate of an existing binding in check mode (https://github.com/ansible-collections/microsoft.iis/pull/78).

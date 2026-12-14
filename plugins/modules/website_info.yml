@@ -70,7 +70,8 @@ RETURN:
               "hostname": "iis_website.com",
               "protocol": "http",
               "use_ccs": false,
-              "use_sni": false
+              "use_sni": false,
+              "disable_ocsp_stapling": false
             }
           ]
         }
@@ -131,6 +132,11 @@ RETURN:
             description: Use Centralized Certificate Store (CCS) for SSL certificates.
             type: str
             sample: "true"
+          disable_ocsp_stapling:
+            description: Whether OCSP stapling is disabled for the binding.
+            type: bool
+            sample: false
+            version_added: 1.4.0
           certificate_hash:
             description: The SSL certificate hash used by the server.
             type: str

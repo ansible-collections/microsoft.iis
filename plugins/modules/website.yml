@@ -59,6 +59,14 @@ DOCUMENTATION:
                 - When O(bindings.add[].use_ccs=true), the O(bindings.add[].hostname) value must be set.
                 - If V(true), O(bindings.add[].certificate_hash) should not be used.
               type: bool
+            disable_ocsp_stapling:
+              description:
+                - Disable OCSP stapling for the binding.
+                - Can be used only if O(bindings.add[].protocol=https).
+                - When not set for an existing binding, the current value is kept.
+                - Requires IIS 10 version 1809 (Windows Server 2019) or newer.
+              type: bool
+              version_added: 1.4.0
             certificate_hash:
               description:
                 - Certificate hash (thumbprint) for the SSL binding. The certificate hash is the unique identifier for the certificate.
@@ -124,6 +132,14 @@ DOCUMENTATION:
                 - When O(bindings.set[].use_ccs=true), the O(bindings.set[].hostname) value must be set.
                 - If V(true), O(bindings.set[].certificate_hash) should not be used.
               type: bool
+            disable_ocsp_stapling:
+              description:
+                - Disable OCSP stapling for the binding.
+                - Can be used only if O(bindings.set[].protocol=https).
+                - When not set for an existing binding, the current value is kept.
+                - Requires IIS 10 version 1809 (Windows Server 2019) or newer.
+              type: bool
+              version_added: 1.4.0
             certificate_hash:
               description:
                 - Certificate hash (thumbprint) for the SSL binding. The certificate hash is the unique identifier for the certificate.
@@ -246,6 +262,19 @@ EXAMPLES: |
           - ip: 127.0.0.4
             port: 8084
             hostname: new-website.net
+
+  - name: Add an HTTPS binding with SNI and OCSP stapling disabled
+    microsoft.iis.website:
+      name: WebSite
+      bindings:
+        add:
+          - ip: '*'
+            port: 443
+            hostname: my-website.com
+            protocol: https
+            use_sni: true
+            disable_ocsp_stapling: true
+            certificate_hash: 5409124040FA1C8FA74939BDA2EF8FD5975BD25B
 
   - name: Stop a website and enable preload
     microsoft.iis.website:
