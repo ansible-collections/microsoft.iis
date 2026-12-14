@@ -120,10 +120,16 @@
   changed_when: false
   register: ssl_flags
 
+- name: get http.sys OCSP stapling setting after enabling OCSP stapling
+  ansible.windows.win_command: netsh http show sslcert hostnameport={{ test_website_hostname }}:{{ test_website_port }}
+  changed_when: false
+  register: http_sys
+
 - assert:
     that:
     - website is changed
     - ssl_flags.output[0] == 1
+    - http_sys.stdout is search('Disable OCSP Stapling\s+:\s+Not Set')
 
 # sslFlags = 5 is SNI + disabled HTTP/2, the module does not manage bit 4
 - name: disable HTTP/2 on binding outside of the module
@@ -152,10 +158,17 @@
   changed_when: false
   register: ssl_flags
 
+# http.sys gets sslFlags only when the certificate is bound, the module must rebind it on an existing binding
+- name: get http.sys OCSP stapling setting after disabling OCSP stapling on existing binding
+  ansible.windows.win_command: netsh http show sslcert hostnameport={{ test_website_hostname }}:{{ test_website_port }}
+  changed_when: false
+  register: http_sys
+
 - assert:
     that:
     - website is changed
     - ssl_flags.output[0] == 13
+    - http_sys.stdout is search('Disable OCSP Stapling\s+:\s+Set')
 
 - name: disable OCSP stapling keeps disabled HTTP/2 (idempotent)
   microsoft.iis.website:
@@ -213,10 +226,16 @@
   changed_when: false
   register: ssl_flags
 
+- name: get http.sys OCSP stapling setting of new binding
+  ansible.windows.win_command: netsh http show sslcert hostnameport={{ test_website_hostname }}:8443
+  changed_when: false
+  register: http_sys
+
 - assert:
     that:
     - website is changed
     - ssl_flags.output[0] == 9
+    - http_sys.stdout is search('Disable OCSP Stapling\s+:\s+Set')
 
 - name: add new binding with OCSP stapling disabled (idempotent)
   microsoft.iis.website:
