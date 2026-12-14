@@ -7,7 +7,9 @@ minor_changes:
 bugfixes:
   - >-
     website - Fix reading the current ``use_sni`` and ``use_ccs`` values of an existing binding
-    when ``sslFlags`` contains flags added in Server 1809 or newer.
+    when ``sslFlags`` contains flags added in IIS 10 version 1809 or newer.
   - >-
     website - Keep ``sslFlags`` values not managed by the module (for example disabled HTTP/2)
     when editing an existing binding.
+  - >-
+    website - Do not bind the SSL certificate of an existing binding in check mode.
