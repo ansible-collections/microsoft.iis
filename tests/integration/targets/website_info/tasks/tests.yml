@@ -64,6 +64,7 @@
       - website_info.site[0].bindings[0].protocol == "http"
       - website_info.site[0].bindings[0].use_sni == false
       - website_info.site[0].bindings[0].use_ccs == false
+      - website_info.site[0].bindings[0].disable_ocsp_stapling == false
 
 - name: Get info of a none existent website
   microsoft.iis.website_info:

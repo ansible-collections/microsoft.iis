@@ -43,6 +43,7 @@ function Get-WebsiteInfo ($name) {
             $ssl_flags = $_.sslFlags
             $use_ccs = ($ssl_flags -band 2) -gt 0
             $use_sni = ($ssl_flags -band 1) -gt 0
+            $disable_ocsp_stapling = ($ssl_flags -band 8) -gt 0
             $psObject = [PSCustomObject]@{
                 ip = $($_.bindingInformation -split ":")[0]
                 port = [int]$($_.bindingInformation -split ":")[1]
@@ -50,6 +51,7 @@ function Get-WebsiteInfo ($name) {
                 protocol = $_.protocol
                 use_ccs = $use_ccs
                 use_sni = $use_sni
+                disable_ocsp_stapling = $disable_ocsp_stapling
                 certificate_hash = $_.certificateHash
                 certificate_store_name = $_.CertificateStoreName
             }

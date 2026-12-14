@@ -1,0 +1,237 @@
+- name: set binding with SNI and OCSP stapling disabled
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- name: get sslFlags after setting OCSP stapling disabled
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}').sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- name: set binding with SNI and OCSP stapling disabled info
+  microsoft.iis.website_info:
+    name: "{{ test_website_name }}"
+  register: website_info
+
+- assert:
+    that:
+    - website is changed
+    - ssl_flags.output[0] == 9
+    - website_info.site[0].bindings[0].use_sni == true
+    - website_info.site[0].bindings[0].use_ccs == false
+    - website_info.site[0].bindings[0].disable_ocsp_stapling == true
+
+- name: set binding with SNI and OCSP stapling disabled (idempotent)
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- assert:
+    that:
+    - website is not changed
+
+# use_ccs is not set, it must be read as false from sslFlags = 9
+- name: set binding without disable_ocsp_stapling keeps current value
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- name: get sslFlags after setting binding without disable_ocsp_stapling
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}').sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- assert:
+    that:
+    - website is not changed
+    - ssl_flags.output[0] == 9
+
+- name: enable OCSP stapling (check-mode)
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: false
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  check_mode: true
+  register: website
+
+- name: get sslFlags after enabling OCSP stapling (check-mode)
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}').sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- assert:
+    that:
+    - website is changed
+    - ssl_flags.output[0] == 9
+
+- name: enable OCSP stapling
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: false
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- name: get sslFlags after enabling OCSP stapling
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}').sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- assert:
+    that:
+    - website is changed
+    - ssl_flags.output[0] == 1
+
+# sslFlags = 5 is SNI + disabled HTTP/2, the module does not manage bit 4
+- name: disable HTTP/2 on binding outside of the module
+  ansible.windows.win_powershell:
+    script: |
+      Import-Module WebAdministration
+      Set-ItemProperty -LiteralPath 'IIS:\Sites\{{ test_website_name }}' -Name 'Bindings.Collection[0].sslFlags' -Value 5
+
+- name: disable OCSP stapling keeps disabled HTTP/2
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- name: get sslFlags after disabling OCSP stapling with disabled HTTP/2
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}').sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- assert:
+    that:
+    - website is changed
+    - ssl_flags.output[0] == 13
+
+- name: disable OCSP stapling keeps disabled HTTP/2 (idempotent)
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      set:
+        - ip: "{{ test_website_ip }}"
+          port: "{{ test_website_port }}"
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- assert:
+    that:
+    - website is not changed
+
+- name: fail to disable OCSP stapling on http binding
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      add:
+        - ip: "{{ test_website_ip }}"
+          port: 8081
+          hostname: "{{ test_website_hostname }}"
+          protocol: http
+          disable_ocsp_stapling: true
+  register: website
+  ignore_errors: true
+
+- assert:
+    that:
+    - website is failed
+    - website.msg == "disable_ocsp_stapling can only be set for https protocol"
+
+- name: add new binding with OCSP stapling disabled
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      add:
+        - ip: "{{ test_website_ip }}"
+          port: 8443
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- name: get sslFlags of new binding
+  ansible.windows.win_powershell:
+    script: (Get-WebBinding -Name '{{ test_website_name }}' -Port 8443).sslFlags
+  changed_when: false
+  register: ssl_flags
+
+- assert:
+    that:
+    - website is changed
+    - ssl_flags.output[0] == 9
+
+- name: add new binding with OCSP stapling disabled (idempotent)
+  microsoft.iis.website:
+    name: "{{ test_website_name }}"
+    bindings:
+      add:
+        - ip: "{{ test_website_ip }}"
+          port: 8443
+          hostname: "{{ test_website_hostname }}"
+          protocol: https
+          use_sni: true
+          disable_ocsp_stapling: true
+          certificate_hash: "{{ thumbprint1.stdout_lines[0] }}"
+  register: website
+
+- assert:
+    that:
+    - website is not changed

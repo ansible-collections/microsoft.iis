@@ -16,6 +16,7 @@ $binding_options = @{
         protocol = @{ type = 'str' ; default = 'http' ; choices = @('http', 'https') }
         use_sni = @{ type = 'bool' }
         use_ccs = @{ type = 'bool' }
+        disable_ocsp_stapling = @{ type = 'bool' }
         certificate_hash = @{ type = 'str' }
         certificate_store_name = @{ type = 'str'; default = "my" }
     }
@@ -112,6 +113,13 @@ function Get-SSLFlagFromBinding {
             the certificate is automatically retrieved from the store rather than manually assigned to the binding.")
         }
         $ssl_flags += 2
+    }
+    # Check for disable_ocsp_stapling
+    if ($BindingInfo.disable_ocsp_stapling) {
+        If ($BindingInfo.protocol -ne 'https') {
+            $module.FailJson("disable_ocsp_stapling can only be set for https protocol")
+        }
+        $ssl_flags += 8
     }
     # Validate protocol is https and either use_ccs or certificate_hash is set
     If ($BindingInfo.protocol -eq 'https') {
@@ -256,13 +264,19 @@ Try {
                 $binding_index = $site_bindings.IndexOf($site_edit)
                 # Get existing use_sni value from site if null
                 if ($null -eq $user_edit.use_sni) {
-                    $user_edit.use_sni = $site_edit.sslFlags % 2
+                    $user_edit.use_sni = ($site_edit.sslFlags -band 1) -gt 0
                 }
                 # Get existing use_ccs value from site if null
                 if ($null -eq $user_edit.use_ccs) {
-                    $user_edit.use_ccs = [math]::Floor($site_edit.sslFlags / 2)
+                    $user_edit.use_ccs = ($site_edit.sslFlags -band 2) -gt 0
+                }
+                # Get existing disable_ocsp_stapling value from site if null
+                if ($null -eq $user_edit.disable_ocsp_stapling) {
+                    $user_edit.disable_ocsp_stapling = ($site_edit.sslFlags -band 8) -gt 0
                 }
                 $ssl_flags = Get-SSLFlagFromBinding -BindingInfo $user_edit
+                # Keep sslFlags bits not managed by this module
+                $ssl_flags = $ssl_flags -bor ($site_edit.sslFlags -band -bnot 11)
                 if ($site_edit.protocol -ne $user_edit.protocol) {
                     Set-ItemProperty -LiteralPath "IIS:\Sites\$($site.Name)" -Name "Bindings.Collection[$binding_index].protocol"`
                         -value $user_edit.protocol -WhatIf:$check_mode
